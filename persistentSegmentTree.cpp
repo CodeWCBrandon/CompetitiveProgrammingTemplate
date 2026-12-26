@@ -1,94 +1,75 @@
-struct PST{
-    struct PSTNode{
-        ll sum = 0;
-        PSTNode* left = NULL;
-        PSTNode* right = NULL;
-
-        PSTNode(){};
-        PSTNode(ll val)
-        {
-            this->sum = val;
-        }
+struct PersistentSegtree{
+    struct Node{
+        ll val = 0;
+        int left = -1;
+        int right = -1;
     };
-    vector<PSTNode*> timeline;
-    vector<PSTNode*> segTree;
-    ll N;
 
-    PST(ll n)
+    vector<Node> segTree;
+    vector<ll> time, checkpoint;
+    ll N = 2;
+
+    PersistentSegtree(ll n)
     {
-        N = 2;
         while(N < n) N *= 2;
         segTree.resize(2 * N);
-        for(auto &node : segTree) node = new PSTNode();
-
-        for(int i = N - 1; i >= 1; --i)
+        for(int i = 1; i < N; ++i)
         {
-            segTree[i]->left = segTree[2 * i];
-            segTree[i]->right = segTree[2 * i + 1];
+            segTree[i].left = 2 * i;
+            segTree[i].right = 2 * i + 1;
         }
-        timeline.push_back(segTree[1]);
+        time.push_back(1);
+        checkpoint.push_back(1);
     }
 
-    void build(vector<ll>& a)
+    ll queryTemplate(ll currNode, ll leftNode, ll rightNode, ll leftQuery, ll rightQuery)
     {
-        for(int i = 0; i < a.size(); ++i)
-        {
-            segTree[N + i]->sum = a[i];
-        }
-
-        for(int i = N - 1; i >= 1; --i)
-        {
-            *segTree[i] = combine(segTree[2 * i], segTree[2 * i + 1]);
-        }
-    }
-
-    PSTNode combine(PSTNode* first, PSTNode* second)
-    {
-        PSTNode temp;
-        temp.sum = first->sum + second->sum;
-        temp.left = first;
-        temp.right = second;
-        return temp;
-    }
-
-    PSTNode combineQuery(PSTNode first, PSTNode second)
-    {
-        PSTNode temp;
-        temp.sum = first.sum + second.sum;
-        return temp;
-    }
-
-    PSTNode queryTemplate(PSTNode* currNode, ll leftNode, ll rightNode, ll leftQuery, ll rightQuery)
-    {
-        if(leftQuery > rightNode || rightQuery < leftNode) return PSTNode();
-        if(leftQuery <= leftNode && rightNode <= rightQuery) return *currNode;
+        if(leftNode > rightQuery || rightNode < leftQuery) return 0;
+        if(leftQuery <= leftNode && rightNode <= rightQuery) return segTree[currNode].val;
 
         ll mid = (leftNode + rightNode) / 2;
-        return combineQuery(queryTemplate(currNode->left, leftNode, mid, leftQuery, rightQuery),
-                        queryTemplate(currNode->right, mid + 1, rightNode, leftQuery, rightQuery));
+        return queryTemplate(segTree[currNode].left, leftNode, mid, leftQuery, rightQuery) + 
+                queryTemplate(segTree[currNode].right, mid + 1, rightNode, leftQuery, rightQuery);
     }
-    
-    PSTNode* updateTemplate(PSTNode* currNode, ll leftNode, ll rightNode, ll idx, ll val)
-    {
-        ll mid = (leftNode + rightNode) / 2;
 
-        ll dir = -1;
-        if(leftNode <= idx && idx <= mid) dir = 0;
-        if(mid + 1 <= idx && idx <= rightNode) dir = 1;
-        
-        PSTNode* newNode = new PSTNode();
-        if(leftNode == rightNode)
+    ll updateTemplate(ll currNode, ll leftNode, ll rightNode, ll idx, ll val)
+    {
+        if(leftNode > idx || rightNode < idx) return -1;
+        if(idx <= leftNode && rightNode <= idx)
         {
-            newNode->sum = val;
-        }else 
-        {
-            if(dir == 0) *newNode = combine(updateTemplate(currNode->left, leftNode, mid, idx, val), currNode->right);
-            else *newNode = combine(currNode->left, updateTemplate(currNode->right, mid + 1, rightNode, idx, val));
+            segTree.push_back({val, -1, -1});
+            return segTree.size() - 1;
         }
 
-        return newNode;
+        ll mid = (leftNode + rightNode) / 2;
+
+        int ret = -1;
+        if(idx <= mid)
+        {
+            ret = updateTemplate(segTree[currNode].left, leftNode, mid, idx, val);
+            ll candVal = segTree[ret].val + segTree[segTree[currNode].right].val;
+            segTree.push_back({candVal, ret, segTree[currNode].right});
+            return segTree.size() - 1;
+        }else{
+            ret = updateTemplate(segTree[currNode].right, mid + 1, rightNode, idx, val); 
+            ll candVal = segTree[ret].val + segTree[segTree[currNode].left].val;
+            segTree.push_back({candVal, segTree[currNode].left, ret});
+            return segTree.size() - 1;
+        }
     }
 
-    PSTNode query(ll leftQuery, ll rightQuery, ll time) {return queryTemplate(timeline[time], 0, N - 1, leftQuery, rightQuery);}
-    void update(ll idx, ll val, ll time) {timeline.push_back(updateTemplate(timeline[time], 0, N - 1, idx, val));}
+    void save()
+    {
+        checkpoint.push_back(time.back());
+    }
+
+    ll query(ll left, ll right, ll idx)
+    {
+        return queryTemplate(time[idx], 0, N - 1, left, right);
+    }
+
+    void update(ll idx, ll val, ll timeIdx)
+    {
+        time.push_back(updateTemplate(time[timeIdx], 0, N - 1, idx, val));
+    }
 };
